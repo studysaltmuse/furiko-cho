@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f4eee1">
+<meta name="color-scheme" content="light">
+<title>振り子帖 — 長さと重力で時を刻む</title>
+<meta name="description" content="振り子の長さと重力を調整して注文の周期に合わせる物理帖。月・火星・木星の解放、今日の振り子、位6段階つき。">
+<style>
+:root{
+  --paper:#f4eee1; --surface:#fffdf6; --surface2:#ece2cd;
+  --ink:#26221b; --muted:#5d5546; --line:#cbbd9d;
+  --teal:#175e5a; --teal-soft:#dcebe4; --brass:#8a5a12; --brass-soft:#f3e3bd;
+  --verm:#b33527; --verm-soft:#f7ddd6;
+  --r:16px; --focus:#0b4f8a;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  line-height:1.65;font-size:16px}
+.skip{position:absolute;left:12px;top:-80px;background:var(--ink);color:#fff;padding:14px 18px;border-radius:8px;z-index:20}
+.skip:focus{top:12px;min-height:48px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+header{max-width:1080px;margin:0 auto;padding:28px 20px 8px}
+h1{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;font-size:clamp(34px,6vw,54px);margin:0;letter-spacing:.04em}
+h1 .en{display:block;font-family:system-ui,sans-serif;font-size:13px;letter-spacing:.28em;color:var(--brass);margin-top:6px}
+.lede{max-width:44em;color:var(--muted);margin:10px 0 0}
+main{max-width:1080px;margin:0 auto;padding:16px 20px 48px;display:grid;gap:20px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;
+  box-shadow:0 1px 2px rgba(80,64,32,.08),0 10px 28px rgba(80,64,32,.08)}
+.panel h2{margin:0 0 6px;font-size:20px}
+.panel .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+.lab{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:20px;align-items:start}
+@media (max-width:820px){.lab{grid-template-columns:minmax(0,1fr)}}
+.stage{background:linear-gradient(180deg,#2b2f2a,#3a3f36);border-radius:12px;padding:8px}
+.stage svg{display:block;width:100%;height:auto}
+.readout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.readout div{background:var(--surface2);border-radius:12px;padding:10px 12px;min-width:0}
+.readout .k{font-size:12px;color:var(--muted)}
+.readout .v{font-size:clamp(19px,3.4vw,26px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.readout .u{font-size:12px;color:var(--muted);font-weight:400}
+label.ctl{display:block;margin:14px 0 4px;font-weight:700}
+label.ctl .val{float:right;font-variant-numeric:tabular-nums;color:var(--teal)}
+input[type=range]{width:100%;height:48px;accent-color:var(--teal);margin:0;touch-action:manipulation}
+.places{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);padding:10px 16px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--brass)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
+.primary{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:700}
+.primary:hover{background:#114a47}
+.ghost{background:transparent}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.msg{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--teal-soft);display:none}
+.msg.show{display:block}
+.msg.bad{background:var(--verm-soft)}
+.formula{background:var(--brass-soft);border-radius:12px;padding:12px 14px;margin-top:14px;font-size:14px}
+.orders{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.order{text-align:left;height:100%;display:block;width:100%}
+.order .no{font-size:12px;color:var(--brass);font-weight:700;letter-spacing:.08em}
+.order .name{font-weight:700;font-size:17px;display:block;margin:2px 0}
+.order .cond{font-size:13px;color:var(--muted);display:block}
+.order .stars{color:var(--brass);letter-spacing:.15em}
+.order[aria-pressed=true]{background:var(--brass-soft);border-color:var(--brass);color:var(--ink)}
+.order.done{border-color:var(--teal)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.rank{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;font-size:28px;margin:4px 0}
+.muted{color:var(--muted);font-size:14px}
+footer{max-width:1080px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:14px}
+footer a{color:var(--teal);display:inline-flex;align-items:center;min-height:48px}
+.tick{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--line);vertical-align:-2px;margin-right:8px;transition:background .08s}
+.tick.on{background:var(--verm)}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<header>
+  <h1>振り子帖<span class="en">FURIKO-CHO — LENGTH, GRAVITY, TIME</span></h1>
+  <p class="lede">振り子の周期は、長さと重力で決まります。紐の長さを変え、月や火星へ場所を移して、注文どおりの時を刻んでください。振れの大きさは周期を変えません——それも注文で確かめます。</p>
+</header>
+<main id="main">
+  <section class="panel" aria-labelledby="labH">
+    <h2 id="labH">振り子の間</h2>
+    <p class="sub"><span class="tick" id="tick" aria-hidden="true"></span><span id="nowOrder">自由に振ってみてください。注文を選ぶと目標が出ます。</span></p>
+    <div class="lab">
+      <div>
+        <div class="stage">
+          <svg id="stage" viewBox="0 0 520 420" role="img" aria-label="振り子の図">
+            <line x1="40" y1="42" x2="480" y2="42" stroke="#cbbd9d" stroke-width="6" stroke-linecap="round"/>
+            <g id="swing">
+              <line id="rod" x1="260" y1="42" x2="260" y2="300" stroke="#e8dcc0" stroke-width="3"/>
+              <circle id="bob" cx="260" cy="316" r="26" fill="#c9973f" stroke="#8a5a12" stroke-width="3"/>
+              <circle id="bobHi" cx="250" cy="306" r="7" fill="#f3e3bd"/>
+            </g>
+            <circle cx="260" cy="42" r="8" fill="#c9973f"/>
+            <text id="placeLabel" x="260" y="402" text-anchor="middle" fill="#e8dcc0" font-size="16">地球 g = 9.81 m/s²</text>
+          </svg>
+        </div>
+        <div class="readout" aria-live="off">
+          <div><div class="k">周期（一往復）</div><div class="v"><span id="rPeriod">–</span><span class="u"> 秒</span></div></div>
+          <div><div class="k">刻み（片道ごと）</div><div class="v"><span id="rBpm">–</span><span class="u"> 回/分</span></div></div>
+          <div><div class="k">いちばん速い所</div><div class="v"><span id="rSpeed">–</span><span class="u"> m/s</span></div></div>
+        </div>
+      </div>
+      <div>
+        <label class="ctl" for="len">紐の長さ<span class="val" id="lenVal"></span></label>
+        <input type="range" id="len" min="0.08" max="2.50" step="0.005" value="0.25">
+        <label class="ctl" for="ang">振れの大きさ<span class="val" id="angVal"></span></label>
+        <input type="range" id="ang" min="5" max="60" step="1" value="25">
+        <p class="ctl" style="margin-bottom:2px">場所（重力）</p>
+        <div class="places" id="places" role="group" aria-label="場所を選ぶ"></div>
+        <div class="row">
+          <button type="button" id="pauseBtn" aria-pressed="false">止める</button>
+          <button type="button" id="hintBtn" class="ghost">手がかり</button>
+          <button type="button" id="checkBtn" class="primary">この振り子で確かめる</button>
+        </div>
+        <div class="msg" id="msg" role="status"></div>
+        <div class="formula">周期 <strong>T = 2π√(L ÷ g)</strong>（L: 長さ、g: 重力）。長さを4倍にすると周期は2倍。重い錘でも、大きく振っても（小さい振れの近似では）周期は変わりません。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="ordH">
+    <h2 id="ordH">注文帖</h2>
+    <p class="sub">注文を1件選んで、条件に合わせて「確かめる」。ぴったりなほど星が増えます。終えた注文で新しい場所が開きます。</p>
+    <div class="orders" id="orders"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel" aria-labelledby="todayH">
+      <h2 id="todayH">今日の振り子</h2>
+      <p class="sub" id="todayText"></p>
+      <div class="row">
+        <button type="button" id="todayBtn">今日の注文に挑む</button>
+      </div>
+      <p class="muted" id="todayStat"></p>
+    </section>
+    <section class="panel" aria-labelledby="recH">
+      <h2 id="recH">記録</h2>
+      <p class="rank" id="rank"></p>
+      <p class="muted" id="recText"></p>
+      <div class="row">
+        <button type="button" id="copyBtn">記録をコピー</button>
+        <button type="button" id="eraseBtn" class="ghost">記録を消す</button>
+      </div>
+      <div class="msg" id="recMsg" role="status"></div>
+    </section>
+  </div>
+</main>
+<footer>
+  <p>周期は小さい振れの近似式による学習用の値です。実際の振り子は空気抵抗や紐の重さで少しずれます。</p>
+  <a href="https://studysaltmuse.github.io/">工房へ戻る</a>
+</footer>
+<script>
+"use strict";
+const PLACES=[
+  {id:"earth",name:"地球",g:9.81,unlock:0},
+  {id:"moon",name:"月",g:1.62,unlock:2},
+  {id:"mars",name:"火星",g:3.71,unlock:4},
+  {id:"jupiter",name:"木星",g:24.79,unlock:6},
+];
+const ORDERS=[
+  {id:"o1",name:"はじめの一秒",place:"earth",target:1.00,tol:0.03,note:"地球で周期1.00秒±0.03"},
+  {id:"o2",name:"二秒の振り子",place:"earth",target:2.00,tol:0.06,note:"地球で周期2.00秒±0.06。長さは約1m"},
+  {id:"o3",name:"短く速く",place:"earth",target:0.63,tol:0.02,note:"地球で周期0.63秒±0.02"},
+  {id:"o4",name:"月のゆったり",place:"moon",target:2.50,tol:0.07,note:"月で周期2.50秒±0.07"},
+  {id:"o5",name:"火星の時計",place:"mars",target:1.50,tol:0.05,note:"火星で周期1.50秒±0.05"},
+  {id:"o6",name:"大きく振っても",place:"earth",target:1.41,tol:0.04,minAngle:50,note:"地球・振れ50°以上で周期1.41秒±0.04"},
+  {id:"o7",name:"木星の重さ",place:"jupiter",target:0.80,tol:0.03,note:"木星で周期0.80秒±0.03"},
+  {id:"o8",name:"毎分90の刻み",place:"earth",target:120/90,tol:0.04,maxAngle:20,note:"地球・振れ20°以下、刻み90回/分（周期1.33秒±0.04）"},
+];
+const RANKS=[[0,"見習い時計係"],[2,"紐結び"],[4,"周期読み"],[6,"重力渡り"],[8,"振り子職人"],[10,"振り子帖の主"]];
+const KEY="furiko-cho-v1";
+const TODAY_TARGETS=[0.80,1.00,1.20,1.40,1.60,1.80,2.00];
+function period(len,g){return 2*Math.PI*Math.sqrt(len/g);}
+function needLen(target,g){const x=target/(2*Math.PI);return g*x*x;}
+function starsFor(err,tol,hinted){
+  if(err>tol)return 0;
+  let s=err<=tol*0.35?3:(err<=tol*0.7?2:1);
+  if(hinted)s=Math.min(s,2);
+  return s;
+}
+function rankFor(points){
+  let r=RANKS[0][1];
+  for(const [need,name] of RANKS)if(points>=need)r=name;
+  return r;
+}
+function dateStr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function validDateStr(s){
+  if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+  const [y,m,dd]=s.split("-").map(Number);
+  const d=new Date(y,m-1,dd);
+  return d.getFullYear()===y&&d.getMonth()===m-1&&d.getDate()===dd;
+}
+function todayTarget(ds){
+  let h=0;for(const c of ds)h=(h*31+c.charCodeAt(0))>>>0;
+  return TODAY_TARGETS[h%TODAY_TARGETS.length];
+}
+function sanitize(raw,today){
+  const st={done:{},today:{last:"",streak:0,total:0}};
+  if(!raw||typeof raw!=="object")return st;
+  if(raw.done&&typeof raw.done==="object"){
+    for(const o of ORDERS){
+      const v=raw.done[o.id];
+      if(Number.isInteger(v)&&v>=1&&v<=3)st.done[o.id]=v;
+    }
+  }
+  const t=raw.today;
+  if(t&&typeof t==="object"&&validDateStr(t.last)&&t.last<=today){
+    st.today.last=t.last;
+    st.today.streak=Math.max(0,Math.min(9999,Math.floor(Number(t.streak)||0)));
+    st.today.total=Math.max(0,Math.min(9999,Math.floor(Number(t.total)||0)));
+    if(st.today.total<st.today.streak)st.today.total=st.today.streak;
+  }
+  return st;
+}
+function streakAfter(prev,today){
+  if(prev.last===today)return prev;
+  const y=new Date(today+"T00:00:00");y.setDate(y.getDate()-1);
+  const streak=prev.last===dateStr(y)?prev.streak+1:1;
+  return {last:today,streak,total:prev.total+1};
+}
+if(typeof module!=="undefined"&&module.exports){
+  module.exports={PLACES,ORDERS,period,needLen,starsFor,rankFor,sanitize,streakAfter,todayTarget,validDateStr};
+}
+if(typeof document!=="undefined"){
+const $=id=>document.getElementById(id);
+const today=dateStr(new Date());
+let state;
+try{state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"),today);}
+catch(e){state=sanitize(null,today);}
+let placeId="earth",current=null,hinted=false,paused=false,eraseArm=false;
+const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(reduced)paused=true;
+function commit(next){
+  try{localStorage.setItem(KEY,JSON.stringify(next));state=next;return true;}
+  catch(e){return false;}
+}
+function doneCount(){return Object.keys(state.done).length;}
+function place(){return PLACES.find(p=>p.id===placeId);}
+function unlocked(p){return doneCount()>=p.unlock;}
+function orderOpen(i){return i===0||state.done[ORDERS[i-1].id]||state.done[ORDERS[i].id];}
+function showMsg(text,bad){
+  const m=$("msg");m.textContent=text;m.className="msg show"+(bad?" bad":"");
+}
+function renderPlaces(){
+  const box=$("places");box.innerHTML="";
+  for(const p of PLACES){
+    const b=document.createElement("button");b.type="button";
+    const open=unlocked(p);
+    b.textContent=open?p.name+"（g="+p.g+"）":p.name+"（注文"+p.unlock+"件で解放）";
+    b.setAttribute("aria-pressed",String(p.id===placeId));
+    b.disabled=!open;
+    b.addEventListener("click",()=>{placeId=p.id;render();});
+    box.appendChild(b);
+  }
+}
+function renderOrders(){
+  const box=$("orders");box.innerHTML="";
+  ORDERS.forEach((o,i)=>{
+    const b=document.createElement("button");b.type="button";b.className="order"+(state.done[o.id]?" done":"");
+    const open=orderOpen(i);
+    b.disabled=!open;
+    b.setAttribute("aria-pressed",String(current&&current.kind==="order"&&current.id===o.id));
+    const stars=state.done[o.id]?"★".repeat(state.done[o.id])+"☆".repeat(3-state.done[o.id]):"☆☆☆";
+    b.innerHTML="";
+    const no=document.createElement("span");no.className="no";no.textContent="注文 "+(i+1);
+    const nm=document.createElement("span");nm.className="name";nm.textContent=open?o.name:"まだ開いていません";
+    const cd=document.createElement("span");cd.className="cond";cd.textContent=open?o.note:"前の注文を終えると開きます";
+    const st=document.createElement("span");st.className="stars";st.textContent=stars;
+    b.append(no,nm,cd,st);
+    b.addEventListener("click",()=>{
+      current={kind:"order",id:o.id};hinted=false;
+      placeId=o.place;
+      $("nowOrder").textContent="注文「"+o.name+"」: "+o.note+"。長さを合わせて確かめてください。";
+      render();
+    });
+    box.appendChild(b);
+  });
+}
+function render(){
+  renderPlaces();renderOrders();
+  const len=Number($("len").value),ang=Number($("ang").value),g=place().g;
+  $("lenVal").textContent=len.toFixed(3).replace(/0+$/,"").replace(/\.$/,".0")+" m";
+  $("angVal").textContent=ang+"°";
+  const T=period(len,g);
+  $("rPeriod").textContent=T.toFixed(2);
+  $("rBpm").textContent=Math.round(120/T);
+  const vmax=Math.sqrt(2*g*len*(1-Math.cos(ang*Math.PI/180)));
+  $("rSpeed").textContent=vmax.toFixed(2);
+  $("placeLabel").textContent=place().name+" g = "+g+" m/s²";
+  const pts=doneCount()+(state.today.total>0?2:0);
+  $("rank").textContent=rankFor(pts);
+  const starTotal=Object.values(state.done).reduce((a,b)=>a+b,0);
+  $("recText").textContent="注文 "+doneCount()+" / "+ORDERS.length+" 件・星 "+starTotal+" 個・今日の振り子 通算 "+state.today.total+" 日";
+  const tt=todayTarget(today);
+  $("todayText").textContent="今日は地球で周期 "+tt.toFixed(2)+" 秒±0.04 の振り子を。場所は地球、振れは自由です。";
+  $("todayStat").textContent=state.today.last===today
+    ?"今日は済んでいます。連続 "+state.today.streak+" 日・通算 "+state.today.total+" 日。"
+    :"連続 "+state.today.streak+" 日・通算 "+state.today.total+" 日。";
+  $("pauseBtn").textContent=paused?"振らす":"止める";
+  $("pauseBtn").setAttribute("aria-pressed",String(paused));
+}
+function check(){
+  if(!current){showMsg("まず注文帖か「今日の振り子」から注文を選んでください。",true);return;}
+  const len=Number($("len").value),ang=Number($("ang").value),g=place().g,T=period(len,g);
+  let target,tol,needPlace,minAngle,maxAngle,label;
+  if(current.kind==="today"){
+    target=todayTarget(today);tol=0.04;needPlace="earth";label="今日の振り子";
+  }else{
+    const o=ORDERS.find(x=>x.id===current.id);
+    target=o.target;tol=o.tol;needPlace=o.place;minAngle=o.minAngle;maxAngle=o.maxAngle;label="注文「"+o.name+"」";
+  }
+  if(placeId!==needPlace){
+    showMsg(label+"は"+PLACES.find(p=>p.id===needPlace).name+"の注文です。いまは"+place().name+"にいます。",true);return;
+  }
+  if(minAngle&&ang<minAngle){showMsg("振れが足りません。"+minAngle+"°以上にしてください（いま "+ang+"°）。周期は変わりません。",true);return;}
+  if(maxAngle&&ang>maxAngle){showMsg("振れが大きすぎます。"+maxAngle+"°以下にしてください（いま "+ang+"°）。",true);return;}
+  const err=Math.abs(T-target);
+  if(err>tol){
+    const dir=T>target?"長すぎます。少し短く":"短すぎます。少し長く";
+    showMsg("周期 "+T.toFixed(2)+" 秒、目標 "+target.toFixed(2)+" 秒±"+tol.toFixed(2)+"。紐が"+dir+"してみてください。",true);return;
+  }
+  const next=JSON.parse(JSON.stringify(state));
+  let extra="";
+  if(current.kind==="today"){
+    if(state.today.last===today){showMsg("周期 "+T.toFixed(2)+" 秒で合っています。今日の分は記録済みです。");return;}
+    next.today=streakAfter(state.today,today);
+    extra="連続 "+next.today.streak+" 日目です。";
+  }else{
+    const s=starsFor(err,tol,hinted);
+    const prev=state.done[current.id]||0;
+    next.done[current.id]=Math.max(prev,s);
+    extra="星 "+"★".repeat(s)+"（誤差 "+err.toFixed(3)+" 秒）"+(s>prev&&prev?"、自己ベスト更新":"")+"。";
+    const before=PLACES.filter(p=>doneCount()>=p.unlock).length;
+    const afterCount=Object.keys(next.done).length;
+    const opened=PLACES.filter(p=>afterCount>=p.unlock&&doneCount()<p.unlock);
+    if(opened.length)extra+=opened.map(p=>p.name).join("・")+"が開きました。";
+  }
+  if(!commit(next)){showMsg("保存に失敗しました。記録は前のままです。空き容量を確かめて、もう一度どうぞ。",true);return;}
+  showMsg(label+"、周期 "+T.toFixed(2)+" 秒で合いました。"+extra);
+  render();
+}
+$("checkBtn").addEventListener("click",check);
+$("hintBtn").addEventListener("click",()=>{
+  if(!current){showMsg("注文を選んでから手がかりをどうぞ。",true);return;}
+  hinted=true;
+  let target,needPlace;
+  if(current.kind==="today"){target=todayTarget(today);needPlace="earth";}
+  else{const o=ORDERS.find(x=>x.id===current.id);target=o.target;needPlace=o.place;}
+  const g=PLACES.find(p=>p.id===needPlace).g;
+  showMsg("手がかり: L = g×(T÷2π)² = "+needLen(target,g).toFixed(3)+" m ほどです（星は2つまで）。");
+});
+$("todayBtn").addEventListener("click",()=>{
+  current={kind:"today"};hinted=false;placeId="earth";
+  $("nowOrder").textContent="今日の振り子: 地球で周期 "+todayTarget(today).toFixed(2)+" 秒±0.04。";
+  render();
+  document.getElementById("labH").scrollIntoView({behavior:reduced?"auto":"smooth"});
+});
+$("pauseBtn").addEventListener("click",()=>{paused=!paused;render();});
+$("len").addEventListener("input",render);
+$("ang").addEventListener("input",render);
+$("copyBtn").addEventListener("click",async()=>{
+  const starTotal=Object.values(state.done).reduce((a,b)=>a+b,0);
+  const text="振り子帖: 注文 "+doneCount()+"/"+ORDERS.length+" 件、星 "+starTotal+" 個、位「"+$("rank").textContent+"」、今日の振り子 通算 "+state.today.total+" 日（連続 "+state.today.streak+" 日）";
+  const m=$("recMsg");
+  try{await navigator.clipboard.writeText(text);m.textContent="記録をコピーしました。";}
+  catch(e){m.textContent=text;}
+  m.className="msg show";
+});
+$("eraseBtn").addEventListener("click",()=>{
+  const m=$("recMsg");
+  if(!eraseArm){eraseArm=true;$("eraseBtn").textContent="本当に消す（もう一度）";
+    m.textContent="記録を全部消します。よければもう一度押してください。";m.className="msg show bad";
+    setTimeout(()=>{eraseArm=false;$("eraseBtn").textContent="記録を消す";},4000);return;}
+  eraseArm=false;$("eraseBtn").textContent="記録を消す";
+  if(commit(sanitize(null,today))){m.textContent="記録を消しました。";m.className="msg show";}
+  else{m.textContent="消去の保存に失敗しました。記録は残っています。";m.className="msg show bad";}
+  render();
+});
+/* animation */
+let start=performance.now(),lastSign=1;
+function frame(now){
+  const len=Number($("len").value),ang=Number($("ang").value),T=period(len,place().g);
+  const t=paused?0:(now-start)/1000;
+  const theta=paused?ang*0.6:ang*Math.cos(2*Math.PI*t/T);
+  const pxPerM=118;
+  const Lpx=Math.min(300,60+len*pxPerM);
+  const rad=theta*Math.PI/180;
+  const x=260+Lpx*Math.sin(rad),y=42+Lpx*Math.cos(rad);
+  const rod=$("rod"),bob=$("bob"),hi=$("bobHi");
+  rod.setAttribute("x2",x);rod.setAttribute("y2",y);
+  bob.setAttribute("cx",x);bob.setAttribute("cy",y+14);
+  hi.setAttribute("cx",x-10);hi.setAttribute("cy",y+4);
+  const sign=Math.cos(2*Math.PI*t/T)>=0?1:-1;
+  if(!paused&&sign!==lastSign){
+    lastSign=sign;
+    const tick=$("tick");tick.classList.add("on");
+    setTimeout(()=>tick.classList.remove("on"),90);
+  }
+  requestAnimationFrame(frame);
+}
+render();
+requestAnimationFrame(frame);
+}
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
