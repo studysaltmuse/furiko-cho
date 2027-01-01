@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f4eee1">
 <meta name="color-scheme" content="light">
 <title>振り子帖 — 長さと重力で時を刻む</title>
-<meta name="description" content="振り子の長さと重力を調整して注文の周期に合わせる物理帖。月・火星・木星の解放、今日の振り子、位6段階つき。">
+<meta name="description" content="振り子の長さと重力を調整して注文の周期に合わせる物理帖。月・火星・木星の解放、注文ごとの自己ベスト誤差、段階式の手がかり、今日の振り子、位6段階つき。">
 <style>
 :root{
   --paper:#f4eee1; --surface:#fffdf6; --surface2:#ece2cd;
@@ -119,7 +119,7 @@ footer a{color:var(--teal);display:inline-flex;align-items:center;min-height:48p
           <button type="button" id="checkBtn" class="primary">この振り子で確かめる</button>
         </div>
         <div class="msg" id="msg" role="status"></div>
-        <div class="formula">周期 <strong>T = 2π√(L ÷ g)</strong>（L: 長さ、g: 重力）。長さを4倍にすると周期は2倍。重い錘でも、大きく振っても（小さい振れの近似では）周期は変わりません。</div>
+        <div class="formula">周期 <strong>T = 2π√(L ÷ g)</strong>（L: 長さ、g: 重力）。長さを4倍にすると周期は2倍。重い錘でも周期は変わりません。大きく振ると実際の周期は近似より少し長くなります（振れ50°で約5%、60°で約7%）。この帖の判定は近似式の値です。</div>
       </div>
     </div>
   </section>
@@ -200,14 +200,26 @@ function todayTarget(ds){
   let h=0;for(const c of ds)h=(h*31+c.charCodeAt(0))>>>0;
   return TODAY_TARGETS[h%TODAY_TARGETS.length];
 }
+function clampNum(v,lo,hi,def){if(v===null||v===""||typeof v==="boolean")return def;const n=Number(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):def;}
 function sanitize(raw,today){
-  const st={done:{},today:{last:"",streak:0,total:0}};
+  const st={done:{},best:{},settings:{len:0.25,ang:25,place:"earth"},today:{last:"",streak:0,total:0}};
   if(!raw||typeof raw!=="object")return st;
   if(raw.done&&typeof raw.done==="object"){
     for(const o of ORDERS){
       const v=raw.done[o.id];
       if(Number.isInteger(v)&&v>=1&&v<=3)st.done[o.id]=v;
     }
+  }
+  if(raw.best&&typeof raw.best==="object"){
+    for(const o of ORDERS){
+      const v=raw.best[o.id];
+      if(Number.isInteger(v)&&v>=0&&v<=10000&&st.done[o.id])st.best[o.id]=v;
+    }
+  }
+  if(raw.settings&&typeof raw.settings==="object"){
+    st.settings.len=Math.round(clampNum(raw.settings.len,0.08,2.50,0.25)*200)/200;
+    st.settings.ang=Math.round(clampNum(raw.settings.ang,5,60,25));
+    if(PLACES.some(p=>p.id===raw.settings.place))st.settings.place=raw.settings.place;
   }
   const t=raw.today;
   if(t&&typeof t==="object"&&validDateStr(t.last)&&t.last<=today){
@@ -218,6 +230,19 @@ function sanitize(raw,today){
   }
   return st;
 }
+function effectiveStreak(t,today){
+  if(!t||!t.last)return 0;
+  if(t.last===today)return t.streak;
+  const y=new Date(today+"T00:00:00");y.setDate(y.getDate()-1);
+  return t.last===dateStr(y)?t.streak:0;
+}
+function hintText(level,len,target,g){
+  const need=needLen(target,g);
+  if(level>=2)return "手がかり（2段目）: L = g×(T÷2π)² = "+need.toFixed(3)+" m ほどです（星は2つまで）。";
+  const dir=len<need?"いまより長く":"いまより短く";
+  const diff=Math.abs(len-need);const band=diff<0.03?"数cm":(diff<0.15?"10cm前後":"数十cm以上");
+  return "手がかり（1段目）: 紐を"+dir+"、"+band+"の幅で動かしてみてください。もう一度押すと長さそのものを出します（星は2つまでになります）。";
+}
 function streakAfter(prev,today){
   if(prev.last===today)return prev;
   const y=new Date(today+"T00:00:00");y.setDate(y.getDate()-1);
@@ -225,7 +250,7 @@ function streakAfter(prev,today){
   return {last:today,streak,total:prev.total+1};
 }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={PLACES,ORDERS,period,needLen,starsFor,rankFor,sanitize,streakAfter,todayTarget,validDateStr};
+  module.exports={PLACES,ORDERS,period,needLen,starsFor,rankFor,sanitize,streakAfter,effectiveStreak,hintText,todayTarget,validDateStr};
 }
 if(typeof document!=="undefined"){
 const $=id=>document.getElementById(id);
@@ -233,12 +258,19 @@ const today=dateStr(new Date());
 let state;
 try{state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"),today);}
 catch(e){state=sanitize(null,today);}
-let placeId="earth",current=null,hinted=false,paused=false,eraseArm=false;
+function unlockedPlace(id){const p=PLACES.find(x=>x.id===id);return !!p&&Object.keys(state.done).length>=p.unlock;}
+let placeId=state.settings.place,current=null,hintLevel=0,paused=false,eraseArm=false;
+if(!unlockedPlace(placeId))placeId="earth";
 const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 if(reduced)paused=true;
 function commit(next){
   try{localStorage.setItem(KEY,JSON.stringify(next));state=next;return true;}
   catch(e){return false;}
+}
+function saveSettings(){
+  const next=JSON.parse(JSON.stringify(state));
+  next.settings={len:Number($("len").value),ang:Number($("ang").value),place:placeId};
+  if(!commit(next))showMsg("設定の保存に失敗しました。記録は前のままです。",true);
 }
 function doneCount(){return Object.keys(state.done).length;}
 function place(){return PLACES.find(p=>p.id===placeId);}
@@ -255,7 +287,7 @@ function renderPlaces(){
     b.textContent=open?p.name+"（g="+p.g+"）":p.name+"（注文"+p.unlock+"件で解放）";
     b.setAttribute("aria-pressed",String(p.id===placeId));
     b.disabled=!open;
-    b.addEventListener("click",()=>{placeId=p.id;render();});
+    b.addEventListener("click",()=>{placeId=p.id;render();saveSettings();});
     box.appendChild(b);
   }
 }
@@ -273,11 +305,16 @@ function renderOrders(){
     const cd=document.createElement("span");cd.className="cond";cd.textContent=open?o.note:"前の注文を終えると開きます";
     const st=document.createElement("span");st.className="stars";st.textContent=stars;
     b.append(no,nm,cd,st);
+    if(state.best[o.id]!==undefined){
+      const bs=document.createElement("span");bs.className="cond";
+      bs.textContent="自己ベスト誤差 "+(state.best[o.id]/1000).toFixed(3)+" 秒";
+      b.appendChild(bs);
+    }
     b.addEventListener("click",()=>{
-      current={kind:"order",id:o.id};hinted=false;
+      current={kind:"order",id:o.id};hintLevel=0;
       placeId=o.place;
       $("nowOrder").textContent="注文「"+o.name+"」: "+o.note+"。長さを合わせて確かめてください。";
-      render();
+      render();saveSettings();
     });
     box.appendChild(b);
   });
@@ -299,9 +336,10 @@ function render(){
   $("recText").textContent="注文 "+doneCount()+" / "+ORDERS.length+" 件・星 "+starTotal+" 個・今日の振り子 通算 "+state.today.total+" 日";
   const tt=todayTarget(today);
   $("todayText").textContent="今日は地球で周期 "+tt.toFixed(2)+" 秒±0.04 の振り子を。場所は地球、振れは自由です。";
+  const effStreak=effectiveStreak(state.today,today);
   $("todayStat").textContent=state.today.last===today
-    ?"今日は済んでいます。連続 "+state.today.streak+" 日・通算 "+state.today.total+" 日。"
-    :"連続 "+state.today.streak+" 日・通算 "+state.today.total+" 日。";
+    ?"今日は済んでいます。連続 "+effStreak+" 日・通算 "+state.today.total+" 日。"
+    :"連続 "+effStreak+" 日・通算 "+state.today.total+" 日。";
   $("pauseBtn").textContent=paused?"振らす":"止める";
   $("pauseBtn").setAttribute("aria-pressed",String(paused));
 }
@@ -332,15 +370,20 @@ function check(){
     next.today=streakAfter(state.today,today);
     extra="連続 "+next.today.streak+" 日目です。";
   }else{
-    const s=starsFor(err,tol,hinted);
+    const s=starsFor(err,tol,hintLevel>=2);
     const prev=state.done[current.id]||0;
     next.done[current.id]=Math.max(prev,s);
-    extra="星 "+"★".repeat(s)+"（誤差 "+err.toFixed(3)+" 秒）"+(s>prev&&prev?"、自己ベスト更新":"")+"。";
+    const errMs=Math.round(err*1000),prevBest=state.best[current.id];
+    if(prevBest===undefined||errMs<prevBest)next.best[current.id]=errMs;
+    extra="星 "+"★".repeat(s)+"（誤差 "+err.toFixed(3)+" 秒）"
+      +(prevBest!==undefined&&errMs<prevBest?"、自己ベスト誤差を更新":"")
+      +(s>prev&&prev?"、星も更新":"")+"。";
     const before=PLACES.filter(p=>doneCount()>=p.unlock).length;
     const afterCount=Object.keys(next.done).length;
     const opened=PLACES.filter(p=>afterCount>=p.unlock&&doneCount()<p.unlock);
     if(opened.length)extra+=opened.map(p=>p.name).join("・")+"が開きました。";
   }
+  next.settings={len,ang,place:placeId};
   if(!commit(next)){showMsg("保存に失敗しました。記録は前のままです。空き容量を確かめて、もう一度どうぞ。",true);return;}
   showMsg(label+"、周期 "+T.toFixed(2)+" 秒で合いました。"+extra);
   render();
@@ -348,25 +391,27 @@ function check(){
 $("checkBtn").addEventListener("click",check);
 $("hintBtn").addEventListener("click",()=>{
   if(!current){showMsg("注文を選んでから手がかりをどうぞ。",true);return;}
-  hinted=true;
+  hintLevel=Math.min(2,hintLevel+1);
   let target,needPlace;
   if(current.kind==="today"){target=todayTarget(today);needPlace="earth";}
   else{const o=ORDERS.find(x=>x.id===current.id);target=o.target;needPlace=o.place;}
   const g=PLACES.find(p=>p.id===needPlace).g;
-  showMsg("手がかり: L = g×(T÷2π)² = "+needLen(target,g).toFixed(3)+" m ほどです（星は2つまで）。");
+  showMsg(hintText(hintLevel,Number($("len").value),target,g));
 });
 $("todayBtn").addEventListener("click",()=>{
-  current={kind:"today"};hinted=false;placeId="earth";
+  current={kind:"today"};hintLevel=0;placeId="earth";
   $("nowOrder").textContent="今日の振り子: 地球で周期 "+todayTarget(today).toFixed(2)+" 秒±0.04。";
-  render();
+  render();saveSettings();
   document.getElementById("labH").scrollIntoView({behavior:reduced?"auto":"smooth"});
 });
 $("pauseBtn").addEventListener("click",()=>{paused=!paused;render();});
 $("len").addEventListener("input",render);
 $("ang").addEventListener("input",render);
+$("len").addEventListener("change",saveSettings);
+$("ang").addEventListener("change",saveSettings);
 $("copyBtn").addEventListener("click",async()=>{
   const starTotal=Object.values(state.done).reduce((a,b)=>a+b,0);
-  const text="振り子帖: 注文 "+doneCount()+"/"+ORDERS.length+" 件、星 "+starTotal+" 個、位「"+$("rank").textContent+"」、今日の振り子 通算 "+state.today.total+" 日（連続 "+state.today.streak+" 日）";
+  const text="振り子帖: 注文 "+doneCount()+"/"+ORDERS.length+" 件、星 "+starTotal+" 個、位「"+$("rank").textContent+"」、今日の振り子 通算 "+state.today.total+" 日（連続 "+effectiveStreak(state.today,today)+" 日）";
   const m=$("recMsg");
   try{await navigator.clipboard.writeText(text);m.textContent="記録をコピーしました。";}
   catch(e){m.textContent=text;}
@@ -378,7 +423,7 @@ $("eraseBtn").addEventListener("click",()=>{
     m.textContent="記録を全部消します。よければもう一度押してください。";m.className="msg show bad";
     setTimeout(()=>{eraseArm=false;$("eraseBtn").textContent="記録を消す";},4000);return;}
   eraseArm=false;$("eraseBtn").textContent="記録を消す";
-  if(commit(sanitize(null,today))){m.textContent="記録を消しました。";m.className="msg show";}
+  if(commit(sanitize(null,today))){placeId="earth";current=null;hintLevel=0;$("len").value=0.25;$("ang").value=25;$("nowOrder").textContent="自由に振ってみてください。注文を選ぶと目標が出ます。";m.textContent="記録を消しました。";m.className="msg show";}
   else{m.textContent="消去の保存に失敗しました。記録は残っています。";m.className="msg show bad";}
   render();
 });
@@ -404,6 +449,7 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
+$("len").value=state.settings.len;$("ang").value=state.settings.ang;
 render();
 requestAnimationFrame(frame);
 }
